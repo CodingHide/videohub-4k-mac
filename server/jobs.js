@@ -88,6 +88,9 @@ export async function create(body) {
     let chunks = new Set(body.chunks || []);
     for (const [a, b] of body.seconds || []) for (let c = Math.floor(Math.max(0, a) / rc.chunkSec); c <= Math.floor(Math.max(a, b - 1e-6) / rc.chunkSec); c++) chunks.add(c);
     if (job.notes.length) { const ns = listNotes(p).filter(n => job.notes.includes(n.id)); for (const n of ns) { const a = Math.max(0, Math.min(n.t - 0.5, n.at ?? Infinity)), b = Math.max((n.t2 ?? n.t) + 0.5, n.at != null ? n.at + 0.5 : 0); for (let c = Math.floor(a / rc.chunkSec); c <= Math.floor(b / rc.chunkSec); c++) chunks.add(c); } }
+    // a partial render only replaces chunks: any chunk the film does not have yet (never rendered, deleted, or a film that
+    // got longer) must be rendered too, or the joined video holds just the re-rendered pieces
+    if (rc.chunks != null) { let have = new Set(); try { have = new Set(fs.readdirSync(chunkDir(p)).map(f => /^c_(\d+)\.mp4$/.exec(f)).filter(Boolean).map(m => +m[1])); } catch {} for (let c = 0; c < rc.chunks; c++) if (!have.has(c)) chunks.add(c); }
     chunks = [...chunks].filter(c => c >= 0 && (rc.chunks == null || c < rc.chunks)).sort((a, b) => a - b);
     if (!chunks.length) throw Object.assign(new Error('Which chunks to re-render is not clear (give notes, seconds or chunks).'), { code: 400 });
     job.chunks = chunks; job.changedRanges = merge(chunks.map(c => [c * rc.chunkSec, Math.min((c + 1) * rc.chunkSec, +rc.env.DUR || Infinity)]));
@@ -454,7 +457,7 @@ async function renderOptions0(p) {
   let src = ''; try { src = fs.readFileSync(path.join(p.path, rc.script), 'utf8'); } catch { }
   const env = new Set([...src.matchAll(/process\.env\.([A-Z_]+)/g)].map(m => m[1]));
   return { studio: false, script: fs.existsSync(path.join(p.path, rc.script)) ? rc.script : null, partial: p.family === 'A' && !!rc.chunkSec,
-    preview: env.has('PREVIEW'), fps: env.has('FPS') ? { default: rc.fps || 30 } : null, workers: { default: rc.workers || 2, max: 8, env: env.has('WK') ? 'WK' : null }, dur: +rc.env.DUR || null,
+    preview: env.has('PREVIEW'), fps: env.has('FPS') ? { default: rc.fps || 30 } : null, res: env.has('RES') ? { default: +(rc.env?.RES || 1080) } : null, workers: { default: rc.workers || 2, max: 8, env: env.has('WK') ? 'WK' : null }, dur: +rc.env.DUR || null,
     // a script that reads VIDEOHUB_ENCODER (the template's render.js) gets the encoder choice; default = Settings' choice
     ...(env.has('VIDEOHUB_ENCODER') ? { codecs: ENCODERS.filter(n => n === 'auto' || n === 'x264' || PROBE_ORDER.includes(n)), codecEnv: 'VIDEOHUB_ENCODER', codecDefault: rc.env.VIDEOHUB_ENCODER || config().render?.encoder || 'auto', codecLabels: LABELS } : { codecs: null }) };
 }

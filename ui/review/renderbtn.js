@@ -37,15 +37,18 @@ export function createRenderButton(p, { notes }) {
     const canFull = !!(p.studio || ro.script || rc.script);
     if (!canFull) { toast(`This project has no render script (render.js) that VideoHub can run. Ask ${agentName()} to render it.`, true); return; }
     const fixed = notes().filter(n => FIXED.includes(n.status)).map(n => n.id);
-    const canPart = !!rc.chunkSec && fixed.length > 0 && (p.studio || p.family === 'A');
+    // a partial render needs a finished film to patch: with no render yet, only the full film makes a whole video
+    const canPart = !!rc.chunkSec && fixed.length > 0 && (p.studio || p.family === 'A') && !!(p.latest || p.versions > 0);
     // settings: only what this project's render understands, defaults from its recipe
-    const set = { workers: ro.workers?.default || 2, fps: ro.fps?.default || null, codec: ro.codecDefault || 'auto' };
+    const set = { workers: ro.workers?.default || 2, fps: ro.fps?.default || null, res: ro.res?.default || null, codec: ro.codecDefault || 'auto' };
     const sel = (label, help, values, cur, onch, fmt = v => v) => h('label', { class: 'rset', title: help }, h('span', { class: 'dim' }, label),
       h('select', { onchange: e => onch(e.target.value) }, values.map(v => h('option', { value: v, selected: String(v) === String(cur) }, fmt(v)))));
-    const fpsSel = ro.fps ? sel('FPS', 'Frames per second (fixed for partial renders: chunks must match)', [24, 25, 30, 50, 60].concat(ro.fps.default).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b), set.fps, v => { set.fps = +v; updInfo(); }) : null;
+    const fpsSel = ro.fps ? sel('FPS', 'Frames per second (fixed for partial renders: chunks must match)', [24, 25, 30, 50, 60, 120].concat(ro.fps.default).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b), set.fps, v => { set.fps = +v; updInfo(); }) : null;
+    const RESL = { 1080: 'Full HD (1920×1080)', 1440: '2K (2560×1440)', 2160: '4K (3840×2160)' };
+    const resSel = ro.res ? sel('Resolution', 'Output size of the full render (the film is drawn sharper, not upscaled)', [1080, 1440, 2160], set.res, v => { set.res = +v; updInfo(); }, v => RESL[v]) : null;
     const settings = h('div', { class: 'rsets' },
       sel(p.studio ? 'Chrome instances' : 'Parallel', 'Render workers running at once (more workers need more RAM)', Array.from({ length: ro.workers?.max || 4 }, (_, i) => i + 1), set.workers, v => { set.workers = +v; }),
-      fpsSel,
+      fpsSel, resSel,
       ro.codecs ? sel('Encoder', ro.codecEnv ? 'auto: the graphics card when this PC has one that can encode video (same quality, usually faster), else the processor (x264). Default: Settings → Render speed.' : 'auto: NVENC with NVIDIA, otherwise x264 (AMD AMF is offered too, but it lost detail in tests)', ro.codecs, set.codec, v => { set.codec = v; }, v => ro.codecLabels?.[v] || v) : null);
     const mins = rc.env?.DUR ? Math.round(+rc.env.DUR / 60 * 10) / 10 : null;
     let mode = canPart ? 'partial' : 'full';
@@ -57,7 +60,8 @@ export function createRenderButton(p, { notes }) {
     const fileEl = h('b', { class: 'mono' }), dirEl = h('span', { class: 'mono dim', style: { fontSize: '12px', wordBreak: 'break-all' } }), infoEl = h('div', { class: 'rfacts' });
     function updInfo() {
       const prev = mode === 'preview', fps = prev ? 30 : (mode === 'full' && set.fps) || inf.fps;
-      const w = inf.w && (prev ? Math.round(inf.w / 2) : inf.w), hh = inf.h && (prev ? Math.round(inf.h / 2) : inf.h);
+      const rk = !prev && mode === 'full' && set.res && inf.h ? set.res / inf.h : 1;
+      const w = inf.w && (prev ? Math.round(inf.w / 2) : Math.round(inf.w * rk)), hh = inf.h && (prev ? Math.round(inf.h / 2) : Math.round(inf.h * rk));
       const facts = [];
       if (w && hh) facts.push(['Size', `${w}×${hh}${hh > w ? ' · vertical' : hh === w ? ' · square' : ''}`]);
       if (fps) facts.push(['FPS', String(fps)]);
@@ -92,6 +96,7 @@ export function createRenderButton(p, { notes }) {
     try {
       const env = {};
       if (set.fps && mode === 'full' && set.fps !== ro.fps?.default) env.FPS = String(set.fps);
+      if (ro.res && set.res && mode === 'full') env.RES = String(set.res);
       if (ro.codecs && set.codec !== (ro.codecDefault || 'auto')) env[ro.codecEnv || 'CODEC'] = set.codec;
       job = await api('/api/jobs', { method: 'POST', body: { project: id, mode, notes: mode === 'partial' ? fixed : [], workers: set.workers, env, copyTo: copyTo || undefined } });
       try { if (copyTo) { localStorage.setItem('vh-copyto-' + id, copyTo); localStorage.setItem('vh-copyto-last', copyTo); } else localStorage.removeItem('vh-copyto-' + id); } catch { }
