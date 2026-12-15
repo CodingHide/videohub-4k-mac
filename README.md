@@ -1,5 +1,8 @@
 # VideoHub
 
+> **Fork note:** this is a fork of [VideoHub](https://github.com/TensaikunYT/Videohub) by TensaikunYT and the VideoHub contributors (MIT). All credit goes to them. This fork adds 2K and 4K renders, a 120 fps option, a partial re-render fix and a double-click launcher for Mac. See [CHANGES.md](CHANGES.md).
+
+
 **A local studio for videos that your coding agent writes as code: plan, preview, notes and renders in one window.**
 Ask Claude Code, Codex or OpenCode for a video. The agent builds the film as a web page that draws every frame in code. VideoHub shows you its plan as scene cards, plays the film straight from its code (no render), lets you draw on frames and leave notes, and hands everything back to the agent with a click: no copying text between windows. When you are happy, the render queue makes the video while the computer stays usable, and later fixes re-render only the seconds that changed.
 
